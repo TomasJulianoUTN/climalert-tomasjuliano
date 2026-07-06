@@ -1,0 +1,26 @@
+spring:
+  application:
+    name: climalert
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:correo@gmail.com}
+    password: ${MAIL_PASSWORD:password_de_aplicacion}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+
+weatherapi:
+  base-url: https://api.weatherapi.com/v1
+  key: ${WEATHER_API_KEY:TU_API_KEY}
+  # "CABA" como texto resuelve mal en WeatherAPI (matchea otra ciudad homonima).
+  # Se usan coordenadas para apuntar sin ambiguedad a Ciudad Autonoma de Buenos Aires.
+  location: "-34.6118,-58.3960"
+
+climalert:
+  alert:
+    temp-threshold: 35.0
+    humidity-threshold: 60

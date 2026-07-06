@@ -21,3 +21,41 @@ El Sistema debe desarrollarse utilizando Spring Boot y deberán tenerse en cuent
 	    -	emergencias@clima.com
 	    -	meteorologia@clima.com
 	-	El correo deberá incluir el detalle completo del clima.
+
+# Solución implementada
+
+## Resumen
+
+Climalert es un servicio Spring Boot (Java 21) sin interfaz gráfica, compuesto por dos tareas periódicas independientes (cron jobs) y un envío de correo asincrónico.
+
+## Cron Jobs
+
+Se usan dos `@Scheduled` separados porque el enunciado define dos frecuencias distintas y responsabilidades distintas:
+
+- **`WeatherFetchScheduler`** (`cron = "0 */5 * * * *"`, cada 5 min): consulta WeatherAPI y guarda el resultado en un historial en memoria. Es el único responsable de "hablar" con el proveedor externo.
+- **`AlertScheduler`** (`cron = "0 * * * * *"`, cada 1 min): solo lee la última medición ya guardada y evalúa la regla de alerta (temp > 35° y humedad > 60%). No vuelve a golpear la API — reutiliza el dato más reciente del historial.
+
+Separar ambas responsabilidades en dos schedulers con distinta frecuencia evita acoplar "cada cuánto mido" con "cada cuánto reviso", tal como lo pide el enunciado.
+
+## Asincronismo
+
+El envío de correo (`AlertEmailService.sendAlertAsync`) está anotado con `@Async` y corre en un pool de hilos propio (`AsyncConfig`), separado del hilo de los `@Scheduled`. La razón: enviar un mail es una operación de red que puede demorar o fallar (timeouts, rate limits del proveedor SMTP, etc.). Si el envío fuera síncrono, una demora ahí retrasaría la próxima ejecución del cron de alertas —que debe correr puntualmente cada 1 minuto—. Con `@Async`, el scheduler dispara el envío y sigue, sin esperar la respuesta del servidor de correo.
+
+## Almacenamiento
+
+El historial climático se guarda en memoria (`WeatherHistoryService`, una lista thread-safe), no en una base de datos. Se eligió así para mantener el sistema simple dado el alcance de esta primera iteración; se pierde al reiniciar la aplicación.
+
+## Cómo ejecutar
+
+Requiere completar un archivo `.env` en la raíz del proyecto (ver `.env.example`) con:
+- `WEATHER_API_KEY`: clave gratuita de [weatherapi.com](https://www.weatherapi.com/).
+- `MAIL_USERNAME` / `MAIL_PASSWORD` (y opcionalmente `MAIL_HOST` / `MAIL_PORT`): credenciales SMTP (se recomienda [Mailtrap](https://mailtrap.io/) para pruebas, ya que los destinatarios fijos del enunciado son direcciones ficticias).
+
+Luego:
+
+```
+mvn clean package -DskipTests
+java -jar target/climalert-0.0.1-SNAPSHOT.jar
+```
+
+(Se recomienda `java -jar` en vez de `mvn spring-boot:run` en Windows).
